@@ -40,6 +40,7 @@ fun SettingsScreen(
     var showApiKey by remember { mutableStateOf(false) }
     var testingConnection by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
+    var showAiConsentDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -112,8 +113,12 @@ fun SettingsScreen(
                 Switch(
                     checked = aiEnabled,
                     onCheckedChange = { enabled ->
-                        aiEnabled = enabled
-                        EncryptedPrefsManager.setAiEnabled(context, enabled)
+                        if (enabled && !EncryptedPrefsManager.hasAiConsent(context)) {
+                            showAiConsentDialog = true
+                        } else {
+                            aiEnabled = enabled
+                            EncryptedPrefsManager.setAiEnabled(context, enabled)
+                        }
                     }
                 )
             }
@@ -243,5 +248,40 @@ fun SettingsScreen(
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
+    }
+
+    if (showAiConsentDialog) {
+        AlertDialog(
+            onDismissRequest = { showAiConsentDialog = false },
+            title = { Text("Share data with Claude AI?") },
+            text = {
+                Text(
+                    "Turning this on lets Wellnest send some information to Anthropic's " +
+                        "Claude API (using your own API key) to clarify text messages and " +
+                        "read medication labels from photos.\n\n" +
+                        "This may include health information such as medication names, " +
+                        "dosages, prescribing doctors, and diagnoses, along with the text " +
+                        "of messages you add.\n\n" +
+                        "This data leaves your device and is processed by Anthropic under " +
+                        "their own privacy policy. Only turn this on if you're comfortable " +
+                        "sharing this information off-device."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    EncryptedPrefsManager.setAiConsent(context, true)
+                    EncryptedPrefsManager.setAiEnabled(context, true)
+                    aiEnabled = true
+                    showAiConsentDialog = false
+                }) {
+                    Text("I Understand and Agree")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAiConsentDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

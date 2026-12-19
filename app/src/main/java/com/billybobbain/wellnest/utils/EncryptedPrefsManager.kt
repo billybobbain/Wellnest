@@ -20,6 +20,7 @@ object EncryptedPrefsManager {
     private const val PREFS_FILENAME = "wellnest_secure_prefs"
     private const val KEY_CLAUDE_API_KEY = "claude_api_key"
     private const val KEY_AI_ENABLED = "ai_clarification_enabled"
+    private const val KEY_AI_CONSENT_GIVEN = "ai_data_sharing_consent_given"
 
     private var encryptedPrefs: SharedPreferences? = null
 
@@ -82,6 +83,24 @@ object EncryptedPrefsManager {
     fun setAiEnabled(context: Context, enabled: Boolean) {
         getEncryptedPrefs(context).edit().apply {
             putBoolean(KEY_AI_ENABLED, enabled)
+            apply()
+        }
+    }
+
+    /**
+     * Whether the user has explicitly agreed to send message/medication data
+     * to the Claude API (a third-party service).
+     */
+    fun hasAiConsent(context: Context): Boolean {
+        return getEncryptedPrefs(context).getBoolean(KEY_AI_CONSENT_GIVEN, false)
+    }
+
+    /**
+     * Record that the user agreed (or revoked agreement) to the AI data-sharing disclosure.
+     */
+    fun setAiConsent(context: Context, given: Boolean) {
+        getEncryptedPrefs(context).edit().apply {
+            putBoolean(KEY_AI_CONSENT_GIVEN, given)
             apply()
         }
     }

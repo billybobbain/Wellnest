@@ -1,6 +1,10 @@
 package com.billybobbain.wellnest.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -18,11 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.billybobbain.wellnest.WellnestViewModel
 import com.billybobbain.wellnest.data.Appointment
 import com.billybobbain.wellnest.data.Doctor
 import com.billybobbain.wellnest.data.Location
 import com.billybobbain.wellnest.data.RecurringAppointment
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -51,6 +59,14 @@ fun AppointmentsScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            generateSchedulePdf(context, appointments, doctors)
+                        },
+                        enabled = appointments.isNotEmpty()
+                    ) {
+                        Icon(Icons.Default.Print, contentDescription = "Print Schedule")
+                    }
                     IconButton(
                         onClick = {
                             val shareText = formatAppointmentsForSharing(appointments, currentProfile?.name ?: "Patient")
@@ -323,6 +339,150 @@ fun RecurringAppointmentCard(
             }
         }
     }
+}
+
+private fun generateSchedulePdf(
+    context: Context,
+    appointments: List<Appointment>,
+    doctors: List<Doctor>
+) {
+    val pageWidth = 612
+    val pageHeight = 792
+    val marginLeft = 60f
+    val marginRight = 60f
+    val marginTop = 60f
+    val marginBottom = 60f
+    val usableWidth = pageWidth - marginLeft - marginRight
+
+    val today = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    val upcoming = appointments
+        .filter { !it.isArchived && it.dateTime >= today }
+        .sortedBy { it.dateTime }
+
+    if (upcoming.isEmpty()) return
+
+    val dayMonthFmt = SimpleDateFormat("EEE MMM d", Locale.US)
+    val timeFmt = SimpleDateFormat("h:mm a", Locale.US)
+
+    val paintBold = Paint().apply {
+        isAntiAlias = true
+        textSize = 22f
+        typeface = Typeface.DEFAULT_BOLD
+        color = android.graphics.Color.BLACK
+    }
+    val paintDoctor = Paint().apply {
+        isAntiAlias = true
+        textSize = 18f
+        typeface = Typeface.DEFAULT
+        color = android.graphics.Color.BLACK
+    }
+    val paintNotes = Paint().apply {
+        isAntiAlias = true
+        textSize = 16f
+        typeface = Typeface.DEFAULT
+        color = android.graphics.Color.DKGRAY
+    }
+
+    fun wordWrap(text: String, paint: Paint, maxWidth: Float): List<String> {
+        val words = text.split(" ")
+        val lines = mutableListOf<String>()
+        var current = ""
+        for (word in words) {
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (paint.measureText(candidate) <= maxWidth) {
+                current = candidate
+            } else {
+                if (current.isNotEmpty()) lines.add(current)
+                current = word
+            }
+        }
+        if (current.isNotEmpty()) lines.add(current)
+        return lines
+    }
+
+    val doc = PdfDocument()
+    var pageNum = 0
+    var canvas: android.graphics.Canvas? = null
+    var page: PdfDocument.Page? = null
+    var y = 0f
+
+    fun newPage() {
+        if (page != null) doc.finishPage(page)
+        pageNum++
+        val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
+        page = doc.startPage(info)
+        canvas = page!!.canvas
+        y = marginTop
+    }
+
+    fun ensureSpace(needed: Float) {
+        if (y + needed > pageHeight - marginBottom) newPage()
+    }
+
+    newPage()
+
+    for (appt in upcoming) {
+        val dateStr = dayMonthFmt.format(Date(appt.dateTime))
+        val timeStr = timeFmt.format(Date(appt.dateTime))
+        val mainLine = "$dateStr \u2013 $timeStr \u2014 ${appt.title}"
+        val mainLines = wordWrap(mainLine, paintBold, usableWidth)
+
+        val doctor = appt.doctorId?.let { id -> doctors.find { it.id == id } }
+        val doctorLine = if (doctor != null) {
+            if (!doctor.specialty.isNullOrBlank()) "${doctor.name} \u2013 ${doctor.specialty}"
+            else doctor.name
+        } else null
+
+        val noteLines = if (!appt.notes.isNullOrBlank())
+            wordWrap(appt.notes, paintNotes, usableWidth - 24f)
+        else emptyList()
+
+        val entryHeight = (mainLines.size * 26f) +
+            (if (doctorLine != null) 26f else 0f) +
+            (noteLines.size * 22f) +
+            28f  // bottom gap
+
+        ensureSpace(entryHeight)
+
+        for (line in mainLines) {
+            canvas!!.drawText(line, marginLeft, y + paintBold.textSize, paintBold)
+            y += 26f
+        }
+        if (doctorLine != null) {
+            canvas!!.drawText(doctorLine, marginLeft, y + paintDoctor.textSize, paintDoctor)
+            y += 26f
+        }
+        for (line in noteLines) {
+            canvas!!.drawText(line, marginLeft + 24f, y + paintNotes.textSize, paintNotes)
+            y += 22f
+        }
+        y += 28f  // gap between entries
+    }
+
+    if (page != null) doc.finishPage(page)
+
+    val file = File(context.getExternalFilesDir(null), "appointment_schedule.pdf")
+    FileOutputStream(file).use { doc.writeTo(it) }
+    doc.close()
+
+    val uri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        file
+    )
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/pdf"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, "Appointment Schedule")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, "Share Schedule"))
 }
 
 /**
