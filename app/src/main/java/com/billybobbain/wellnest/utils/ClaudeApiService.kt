@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 object ClaudeApiService {
     private const val CLAUDE_API_URL = "https://api.anthropic.com/v1/messages"
     private const val CLAUDE_VERSION = "2023-06-01"
-    private const val MODEL = "claude-3-haiku-20240307" // Cost-efficient model
+    private const val MODEL = "claude-haiku-4-5-20251001"
 
     private val json = Json {
         ignoreUnknownKeys = true
