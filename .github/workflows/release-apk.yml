@@ -55,9 +55,11 @@ jobs:
           A comprehensive care management app for tracking health information, medications, appointments, and important details for loved ones in assisted living.
 
           **New in this release:**
-          - Room Information tracking (dimensions for furniture shopping)
-          - Supply Tracking (consumables like milk, snacks, etc.)
-          - 8-tile balanced dashboard
+          - Recurring appointments: appointments can repeat on a schedule and expand automatically in the calendar
+          - Printable appointment schedule: generate a paginated PDF of upcoming appointments and share it
+          - AI features require explicit consent, with a clear disclosure before any health data is sent to the Claude API
+          - App backups disabled (allowBackup=false) to keep health data off cloud backups
+          - Updated the Claude model to claude-haiku-4-5-20251001
 
           ### Installation
           1. Download `app-release.apk`
@@ -65,7 +67,7 @@ jobs:
           3. Open the APK file to install
 
           ### Requirements
-          - Android 7.0 (API 24) or higher
+          - Android 8.0 (API 26) or higher
         draft: false
         prerelease: false
       env:
